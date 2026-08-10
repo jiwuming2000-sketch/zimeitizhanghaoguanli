@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>自媒体账号管家</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-frame">
+      <header class="global-header">
+        <div class="brand" aria-label="自媒体账号管家">
+          <span class="brand-symbol" aria-hidden="true">◇</span>
+          <strong>媒管家</strong>
+        </div>
+
+        <nav class="global-nav" aria-label="主功能导航">
+          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
+            <span aria-hidden="true">▦</span><strong>首页</strong>
+          </button>
+          <button class="global-nav-item active" type="button" aria-current="page">
+            <span aria-hidden="true">♙</span><strong>账号管理</strong>
+          </button>
+          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
+            <span aria-hidden="true">▷</span><strong>一键发布</strong>
+          </button>
+          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
+            <span aria-hidden="true">▣</span><strong>作品管理</strong>
+          </button>
+          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
+            <span aria-hidden="true">◎</span><strong>粉丝互动</strong>
+          </button>
+          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
+            <span aria-hidden="true">◉</span><strong>数据监控</strong>
+          </button>
+          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
+            <span aria-hidden="true">◔</span><strong>数据统计</strong>
+          </button>
+          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
+            <span aria-hidden="true">▢</span><strong>店铺</strong>
+          </button>
+          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
+            <span aria-hidden="true">⚙</span><strong>设置</strong>
+          </button>
+        </nav>
+      </header>
+
+      <main class="account-workbench">
+        <aside class="account-sidebar" aria-label="账号列表与管理">
+          <div class="sidebar-toolbar">
+            <button class="primary-button add-account-button" id="open-add-account" type="button">
+              <span aria-hidden="true">＋</span> 添加账号
+            </button>
+            <button class="secondary-button manage-button" type="button" disabled title="后续阶段开放">
+              <span aria-hidden="true">⚙</span> 管理面板
+            </button>
+            <button class="icon-button refresh-accounts" id="refresh-accounts" type="button" aria-label="刷新账号列表" title="刷新账号列表">
+              ↻
+            </button>
+          </div>
+
+          <label class="account-search">
+            <span class="sr-only">搜索账号</span>
+            <input id="account-search" type="search" placeholder="筛选账号" />
+            <span aria-hidden="true">⌕</span>
+          </label>
+
+          <div class="group-heading">
+            <button class="group-toggle" type="button" aria-expanded="true">
+              <span aria-hidden="true">⌄</span>
+              默认分组 (<strong id="count-all">0</strong>)
+            </button>
+            <button class="group-menu" type="button" disabled title="后续阶段开放" aria-label="分组菜单">⋮</button>
+          </div>
+
+          <div class="compact-account-list" id="account-list" aria-live="polite"></div>
+
+          <div class="sidebar-footer">
+            <button class="add-group-button" type="button" disabled title="后续阶段开放">添加分组</button>
+            <p><span aria-hidden="true">⌾</span> 每个账号使用独立本机会话</p>
+          </div>
+        </aside>
+
+        <button class="sidebar-collapse" id="toggle-sidebar" type="button" aria-label="收起账号侧栏" aria-expanded="true">‹</button>
+
+        <section class="browser-workspace" aria-label="平台创作中心">
+          <div class="browser-tabs" id="browser-tabs" hidden>
+            <div class="browser-tab active">
+              <span class="tab-platform-icon" id="tab-platform-icon" aria-hidden="true">媒</span>
+              <span id="tab-account-name">媒体账号</span>
+              <button class="tab-close" id="close-browser-tab" type="button" aria-label="关闭当前标签">×</button>
+            </div>
+            <p class="tab-tip">打开 Tab 过多时，可从左侧账号列表快速切换</p>
+          </div>
+
+          <div class="browser-toolbar" id="browser-toolbar" hidden>
+            <button id="browser-back" type="button" aria-label="后退" title="后退">‹</button>
+            <button id="browser-forward" type="button" aria-label="前进" title="前进">›</button>
+            <button id="browser-zoom-in" type="button" aria-label="放大页面" title="放大页面">＋</button>
+            <button id="browser-zoom-out" type="button" aria-label="缩小页面" title="缩小页面">－</button>
+            <button id="browser-reload" type="button" aria-label="刷新页面" title="刷新页面">↻</button>
+            <div class="address-field">
+              <span id="browser-loading" aria-hidden="true"></span>
+              <span id="browser-address">平台创作中心</span>
+            </div>
+            <button id="browser-external" type="button" aria-label="在系统浏览器打开" title="在系统浏览器打开">☰</button>
+          </div>
+
+          <div class="embedded-browser-host" id="embedded-browser-host">
+            <div class="workspace-empty" id="workspace-empty">
+              <div class="empty-illustration" aria-hidden="true">
+                <span>▱</span>
+                <i>?</i>
+              </div>
+              <h1>选择一个媒体账号</h1>
+              <p>从左侧选择已连接账号，即可在这里打开对应的官方创作中心。</p>
+              <button class="primary-button empty-add-account" type="button">＋ 添加账号</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog class="account-dialog" id="add-account-dialog" aria-labelledby="add-account-title">
+      <form id="add-account-form">
+        <div class="dialog-heading">
+          <h2 id="add-account-title">添加媒体账号</h2>
+          <button class="dialog-close" id="close-add-account" type="button" aria-label="关闭">×</button>
+        </div>
+
+        <fieldset class="dialog-section">
+          <legend><span aria-hidden="true">⌄</span> 选择媒体平台</legend>
+          <div class="platform-options" id="platform-options"></div>
+        </fieldset>
+
+        <label class="dialog-field">
+          <span><span aria-hidden="true">⌄</span> 添加到分组</span>
+          <select disabled>
+            <option>默认分组</option>
+          </select>
+        </label>
+
+        <label class="dialog-field">
+          <span><span aria-hidden="true">⌄</span> 使用代理 IP</span>
+          <select disabled>
+            <option>不使用</option>
+          </select>
+          <small>代理功能将在后续阶段开放</small>
+        </label>
+
+        <div class="dialog-safety">
+          登录将在平台官方页面完成；软件不读取或保存密码、验证码。
+        </div>
+
+        <div class="dialog-actions">
+          <button class="secondary-button" id="cancel-add-account" type="button">取消</button>
+          <button class="secondary-button" type="button" disabled title="当前阶段不开放 Cookie 导入">
+            导入 CK(cookie) 添加
+          </button>
+          <button class="primary-button" id="submit-account" type="submit" disabled>
+            打开登录页面添加
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
