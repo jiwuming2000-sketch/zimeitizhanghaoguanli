@@ -1,0 +1,2 @@
+# zimeitizhanghaoguanli
+提供自媒体多平台账号集合管理
