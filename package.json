@@ -1,0 +1,19 @@
+{
+  "name": "media-account-manager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "抖音、小红书、B站、快手多账号隔离登录桌面工具",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check src/main/main.js && node --check src/main/preload.js && node --check src/main/account-store.js && node --check src/main/platforms.js && node --check src/main/session-manager.js && node --check src/main/embedded-view-manager.js && node --check src/renderer/app.js",
+    "test": "node --test",
+    "verify": "npm run check && npm test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "electron": "43.3.0"
+  }
+}
