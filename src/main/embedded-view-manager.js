@@ -1,7 +1,12 @@
 'use strict';
 
 const { WebContentsView, session, shell } = require('electron');
-const { detectAuthenticated, getPlatform, isAllowedPlatformUrl } = require('./platforms');
+const {
+  detectAuthenticated,
+  getAccountPlatform,
+  isAllowedAccountUrl
+} = require('./platforms');
+const { refreshAccountProfile } = require('./profile-extractor');
 
 class EmbeddedViewManager {
   constructor({ store, getMainWindow, onAccountsChanged, onStateChanged, onNotice }) {
@@ -43,9 +48,10 @@ class EmbeddedViewManager {
     mainWindow.contentView.addChildView(entry.view);
 
     if (!entry.webContents.getURL()) {
-      const platform = getPlatform(account.platformId);
+      const platform = getAccountPlatform(account);
+      if (!platform) throw new Error('平台配置无效');
       const target =
-        account.lastUrl && isAllowedPlatformUrl(account.platformId, account.lastUrl)
+        account.lastUrl && isAllowedAccountUrl(account, account.lastUrl)
           ? account.lastUrl
           : platform.homeUrl;
       void entry.webContents.loadURL(target).catch((error) => {
@@ -94,7 +100,8 @@ class EmbeddedViewManager {
     }
     else if (action === 'home') {
       const account = this.store.get(this.activeAccountId);
-      if (account) void webContents.loadURL(getPlatform(account.platformId).homeUrl).catch(() => {});
+      const platform = getAccountPlatform(account);
+      if (platform) void webContents.loadURL(platform.homeUrl).catch(() => {});
     } else if (action === 'external') {
       const url = webContents.getURL();
       if (/^https:\/\//i.test(url)) void shell.openExternal(url);
@@ -168,7 +175,7 @@ class EmbeddedViewManager {
     const { webContents } = view;
     webContents.setUserAgent(this.#browserUserAgent());
     webContents.setWindowOpenHandler(({ url }) => {
-      if (isAllowedPlatformUrl(account.platformId, url)) {
+      if (isAllowedAccountUrl(account, url)) {
         void webContents.loadURL(url).catch(() => {});
       } else if (/^https:\/\//i.test(url)) {
         void shell.openExternal(url);
@@ -176,7 +183,7 @@ class EmbeddedViewManager {
       return { action: 'deny' };
     });
     webContents.on('will-navigate', (event, url) => {
-      if (isAllowedPlatformUrl(account.platformId, url)) return;
+      if (isAllowedAccountUrl(account, url)) return;
       event.preventDefault();
       if (/^https:\/\//i.test(url)) void shell.openExternal(url);
     });
@@ -215,20 +222,27 @@ class EmbeddedViewManager {
     if (!account || !entry || entry.webContents.isDestroyed()) return;
 
     const rawUrl = entry.webContents.getURL();
+    if (account.platformId === 'custom') return;
     const cookies = await entry.webContents.session.cookies.get({});
     const authenticated = detectAuthenticated(account.platformId, rawUrl, cookies);
     if (authenticated) {
+      const profileChanges = await refreshAccountProfile({
+        account,
+        webContents: entry.webContents,
+        partitionSession: entry.webContents.session
+      }).catch(() => ({}));
       await this.store.update(accountId, {
         status: 'connected',
         lastUrl: rawUrl,
         lastCheckedAt: new Date().toISOString(),
-        errorMessage: ''
+        errorMessage: '',
+        ...profileChanges
       });
       this.onAccountsChanged();
       return;
     }
 
-    if (account.status === 'connected' && this.#isLoginPage(account.platformId, rawUrl)) {
+    if (account.status === 'connected' && this.#isLoginPage(account, rawUrl)) {
       await this.store.update(accountId, {
         status: 'needs_login',
         lastUrl: rawUrl,
@@ -240,12 +254,15 @@ class EmbeddedViewManager {
     }
   }
 
-  #isLoginPage(platformId, rawUrl) {
-    const platform = getPlatform(platformId);
+  #isLoginPage(account, rawUrl) {
+    const platform = getAccountPlatform(account);
     try {
       const url = new URL(rawUrl);
-      return isAllowedPlatformUrl(platformId, rawUrl) &&
-        platform.loginPaths.some((pattern) => pattern.test(url.pathname));
+      return Boolean(
+        platform &&
+          isAllowedAccountUrl(account, rawUrl) &&
+          platform.loginPaths.some((pattern) => pattern.test(url.pathname))
+      );
     } catch {
       return false;
     }

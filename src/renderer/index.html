@@ -12,104 +12,32 @@
   </head>
   <body>
     <div class="app-frame">
-      <header class="global-header">
-        <div class="brand" aria-label="自媒体账号管家">
-          <span class="brand-symbol" aria-hidden="true">◇</span>
-          <strong>媒管家</strong>
-        </div>
-
-        <nav class="global-nav" aria-label="主功能导航">
-          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
-            <span aria-hidden="true">▦</span><strong>首页</strong>
+      <header class="app-topbar">
+        <nav class="app-section-tabs" aria-label="软件功能区">
+          <button class="app-section-tab active" type="button" data-page="accounts" aria-current="page">
+            账号管理
           </button>
-          <button class="global-nav-item active" type="button" aria-current="page">
-            <span aria-hidden="true">♙</span><strong>账号管理</strong>
-          </button>
-          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
-            <span aria-hidden="true">▷</span><strong>一键发布</strong>
-          </button>
-          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
-            <span aria-hidden="true">▣</span><strong>作品管理</strong>
-          </button>
-          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
-            <span aria-hidden="true">◎</span><strong>粉丝互动</strong>
-          </button>
-          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
-            <span aria-hidden="true">◉</span><strong>数据监控</strong>
-          </button>
-          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
-            <span aria-hidden="true">◔</span><strong>数据统计</strong>
-          </button>
-          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
-            <span aria-hidden="true">▢</span><strong>店铺</strong>
-          </button>
-          <button class="global-nav-item" type="button" disabled title="后续阶段开放">
-            <span aria-hidden="true">⚙</span><strong>设置</strong>
+          <button class="app-section-tab" type="button" data-page="publish">
+            一键发布
           </button>
         </nav>
       </header>
 
-      <main class="account-workbench">
+      <main class="account-workbench app-page" id="accounts-page" data-page-panel="accounts">
         <aside class="account-sidebar" aria-label="账号列表与管理">
-          <div class="sidebar-toolbar">
+          <div class="sidebar-toolbar" id="sidebar-toolbar">
             <button class="primary-button add-account-button" id="open-add-account" type="button">
               <span aria-hidden="true">＋</span> 添加账号
             </button>
-            <button class="secondary-button manage-button" type="button" disabled title="后续阶段开放">
-              <span aria-hidden="true">⚙</span> 管理面板
-            </button>
-            <button class="icon-button refresh-accounts" id="refresh-accounts" type="button" aria-label="刷新账号列表" title="刷新账号列表">
+            <button class="icon-button refresh-accounts" id="refresh-accounts" type="button" aria-label="检测所有账号登录状态" title="检测所有账号登录状态">
               ↻
             </button>
           </div>
 
-          <label class="account-search">
-            <span class="sr-only">搜索账号</span>
-            <input id="account-search" type="search" placeholder="筛选账号" />
-            <span aria-hidden="true">⌕</span>
-          </label>
-
-          <div class="group-heading">
-            <button class="group-toggle" type="button" aria-expanded="true">
-              <span aria-hidden="true">⌄</span>
-              默认分组 (<strong id="count-all">0</strong>)
-            </button>
-            <button class="group-menu" type="button" disabled title="后续阶段开放" aria-label="分组菜单">⋮</button>
-          </div>
-
           <div class="compact-account-list" id="account-list" aria-live="polite"></div>
-
-          <div class="sidebar-footer">
-            <button class="add-group-button" type="button" disabled title="后续阶段开放">添加分组</button>
-            <p><span aria-hidden="true">⌾</span> 每个账号使用独立本机会话</p>
-          </div>
         </aside>
 
-        <button class="sidebar-collapse" id="toggle-sidebar" type="button" aria-label="收起账号侧栏" aria-expanded="true">‹</button>
-
         <section class="browser-workspace" aria-label="平台创作中心">
-          <div class="browser-tabs" id="browser-tabs" hidden>
-            <div class="browser-tab active">
-              <span class="tab-platform-icon" id="tab-platform-icon" aria-hidden="true">媒</span>
-              <span id="tab-account-name">媒体账号</span>
-              <button class="tab-close" id="close-browser-tab" type="button" aria-label="关闭当前标签">×</button>
-            </div>
-            <p class="tab-tip">打开 Tab 过多时，可从左侧账号列表快速切换</p>
-          </div>
-
-          <div class="browser-toolbar" id="browser-toolbar" hidden>
-            <button id="browser-back" type="button" aria-label="后退" title="后退">‹</button>
-            <button id="browser-forward" type="button" aria-label="前进" title="前进">›</button>
-            <button id="browser-zoom-in" type="button" aria-label="放大页面" title="放大页面">＋</button>
-            <button id="browser-zoom-out" type="button" aria-label="缩小页面" title="缩小页面">－</button>
-            <button id="browser-reload" type="button" aria-label="刷新页面" title="刷新页面">↻</button>
-            <div class="address-field">
-              <span id="browser-loading" aria-hidden="true"></span>
-              <span id="browser-address">平台创作中心</span>
-            </div>
-            <button id="browser-external" type="button" aria-label="在系统浏览器打开" title="在系统浏览器打开">☰</button>
-          </div>
-
           <div class="embedded-browser-host" id="embedded-browser-host">
             <div class="workspace-empty" id="workspace-empty">
               <div class="empty-illustration" aria-hidden="true">
@@ -123,6 +51,80 @@
           </div>
         </section>
       </main>
+
+      <section class="publish-page app-page" id="publish-page" data-page-panel="publish" hidden aria-labelledby="publish-title">
+        <div class="publish-page-heading">
+          <div>
+            <h1 id="publish-title">一键发布</h1>
+            <p>编辑一次发布信息，并同步选择多个已登录账号。</p>
+          </div>
+          <span class="publish-stage-badge">发布接口待接入</span>
+        </div>
+
+        <form class="publish-layout" id="publish-form">
+          <div class="publish-editor">
+            <section class="publish-card" aria-labelledby="material-title">
+              <div class="publish-card-heading">
+                <h2 id="material-title">素材上传</h2>
+                <span id="material-count">未选择素材</span>
+              </div>
+              <label class="material-dropzone" for="publish-materials">
+                <span class="material-upload-icon" aria-hidden="true">＋</span>
+                <strong>选择图片或视频素材</strong>
+                <small>支持多选；素材仅在本机预览，本阶段不会上传到平台</small>
+              </label>
+              <input class="sr-only" id="publish-materials" type="file" accept="image/*,video/*" multiple />
+              <div class="material-file-list" id="material-file-list" hidden></div>
+            </section>
+
+            <section class="publish-card publish-fields" aria-labelledby="content-title">
+              <h2 id="content-title">发布信息</h2>
+              <label for="publish-title-input">标题</label>
+              <div class="title-input-wrap">
+                <textarea id="publish-title-input" rows="3" maxlength="100" placeholder="输入各平台通用的发布标题"></textarea>
+                <span id="publish-title-count">0/100</span>
+              </div>
+
+              <label for="publish-tags-input">标签</label>
+              <input id="publish-tags-input" type="text" maxlength="120" placeholder="多个标签用空格或逗号分隔，例如：生活记录, 日常" />
+              <small class="field-help">标签会作为同一份发布信息同步到所选账号。</small>
+            </section>
+
+            <section class="publish-card" aria-labelledby="timing-title">
+              <h2 id="timing-title">发布时间</h2>
+              <div class="publish-timing-options">
+                <label><input type="radio" name="publishTiming" value="now" checked /> 立即发布</label>
+                <label><input type="radio" name="publishTiming" value="schedule" /> 定时发布</label>
+                <input id="publish-schedule-time" type="datetime-local" disabled aria-label="定时发布时间" />
+              </div>
+            </section>
+          </div>
+
+          <aside class="publish-side-panel" aria-label="同步账号与发布确认">
+            <section class="publish-card publish-account-card">
+              <div class="publish-card-heading">
+                <div>
+                  <h2>同步账号</h2>
+                  <p>只展示已经登录成功的账号</p>
+                </div>
+                <button class="text-button" id="sync-publish-accounts" type="button">一键同步账号发布信息</button>
+              </div>
+              <div class="publish-account-list" id="publish-account-list"></div>
+            </section>
+
+            <section class="publish-summary">
+              <div><span>素材</span><strong id="summary-materials">0 个</strong></div>
+              <div><span>账号</span><strong id="summary-accounts">0 个</strong></div>
+              <div><span>方式</span><strong id="summary-timing">立即发布</strong></div>
+            </section>
+
+            <button class="primary-button publish-submit" type="button" disabled>
+              一键同步发布（待接入）
+            </button>
+            <p class="publish-limit-note">当前只完成发布信息编排界面，尚未向任何平台提交内容。</p>
+          </aside>
+        </form>
+      </section>
     </div>
 
     <dialog class="account-dialog" id="add-account-dialog" aria-labelledby="add-account-title">
@@ -133,24 +135,31 @@
         </div>
 
         <fieldset class="dialog-section">
-          <legend><span aria-hidden="true">⌄</span> 选择媒体平台</legend>
+          <legend>选择媒体平台</legend>
           <div class="platform-options" id="platform-options"></div>
+          <button
+            class="custom-platform-button"
+            id="add-custom-platform"
+            type="button"
+            aria-expanded="false"
+            aria-controls="custom-platform-fields"
+          >
+            ＋ 添加自定义平台
+          </button>
+
+          <div class="custom-platform-fields" id="custom-platform-fields" hidden>
+            <label for="custom-platform-url">平台登录网址</label>
+            <input
+              id="custom-platform-url"
+              name="customUrl"
+              type="url"
+              inputmode="url"
+              autocomplete="url"
+              placeholder="https://example.com/login"
+            />
+            <small>仅支持完整的 HTTPS 网址；登录完成后关闭窗口并确认保存。</small>
+          </div>
         </fieldset>
-
-        <label class="dialog-field">
-          <span><span aria-hidden="true">⌄</span> 添加到分组</span>
-          <select disabled>
-            <option>默认分组</option>
-          </select>
-        </label>
-
-        <label class="dialog-field">
-          <span><span aria-hidden="true">⌄</span> 使用代理 IP</span>
-          <select disabled>
-            <option>不使用</option>
-          </select>
-          <small>代理功能将在后续阶段开放</small>
-        </label>
 
         <div class="dialog-safety">
           登录将在平台官方页面完成；软件不读取或保存密码、验证码。
@@ -158,14 +167,34 @@
 
         <div class="dialog-actions">
           <button class="secondary-button" id="cancel-add-account" type="button">取消</button>
-          <button class="secondary-button" type="button" disabled title="当前阶段不开放 Cookie 导入">
-            导入 CK(cookie) 添加
-          </button>
           <button class="primary-button" id="submit-account" type="submit" disabled>
             打开登录页面添加
           </button>
         </div>
       </form>
+    </dialog>
+
+    <dialog
+      class="status-check-dialog"
+      id="status-check-dialog"
+      aria-labelledby="status-check-title"
+      aria-describedby="status-check-summary"
+    >
+      <section class="status-check-panel">
+        <header class="status-check-heading">
+          <span class="status-check-spinner" id="status-check-spinner" aria-hidden="true">↻</span>
+          <div>
+            <h2 id="status-check-title">检测账号连接状态</h2>
+            <p id="status-check-summary">正在连接平台官方后台…</p>
+          </div>
+        </header>
+        <div
+          class="status-check-list"
+          id="status-check-list"
+          role="list"
+          aria-live="polite"
+        ></div>
+      </section>
     </dialog>
 
     <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>

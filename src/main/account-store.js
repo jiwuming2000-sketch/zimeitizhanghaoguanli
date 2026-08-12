@@ -3,7 +3,8 @@
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { getPlatform } = require('./platforms');
+const { getPlatform, normalizeCustomUrl } = require('./platforms');
+const { isSafeAvatarDataUrl } = require('./profile-extractor');
 
 const VALID_STATUSES = new Set(['pending', 'connected', 'needs_login', 'error']);
 
@@ -39,12 +40,13 @@ class AccountStore {
     return account ? { ...account } : null;
   }
 
-  async create({ platformId, label }) {
+  async create({ platformId, label, customUrl }) {
     if (!getPlatform(platformId)) throw new Error('不支持的媒体平台');
 
     const now = new Date().toISOString();
     const id = randomUUID();
     const safeLabel = typeof label === 'string' ? label.trim().slice(0, 40) : '';
+    const safeCustomUrl = platformId === 'custom' ? normalizeCustomUrl(customUrl) : '';
     const account = {
       id,
       platformId,
@@ -58,6 +60,7 @@ class AccountStore {
       updatedAt: now,
       lastCheckedAt: null
     };
+    if (safeCustomUrl) account.customUrl = safeCustomUrl;
 
     this.accounts.push(account);
     await this.#persist();
@@ -78,6 +81,13 @@ class AccountStore {
     if (changes.lastCheckedAt === null || typeof changes.lastCheckedAt === 'string') {
       allowed.lastCheckedAt = changes.lastCheckedAt;
     }
+    if (isSafeAvatarDataUrl(changes.avatarDataUrl)) {
+      allowed.avatarDataUrl = changes.avatarDataUrl;
+    }
+    if (typeof changes.profileUpdatedAt === 'string') {
+      const timestamp = Date.parse(changes.profileUpdatedAt);
+      if (Number.isFinite(timestamp)) allowed.profileUpdatedAt = new Date(timestamp).toISOString();
+    }
 
     this.accounts[index] = {
       ...this.accounts[index],
@@ -96,6 +106,25 @@ class AccountStore {
     return true;
   }
 
+  async reorder(accountId, action) {
+    const index = this.accounts.findIndex(({ id }) => id === accountId);
+    if (index === -1) throw new Error('账号不存在');
+    if (!['top', 'up', 'down'].includes(action)) throw new Error('不支持的排序操作');
+
+    const targetIndex =
+      action === 'top'
+        ? 0
+        : action === 'up'
+          ? Math.max(0, index - 1)
+          : Math.min(this.accounts.length - 1, index + 1);
+    if (targetIndex === index) return false;
+
+    const [account] = this.accounts.splice(index, 1);
+    this.accounts.splice(targetIndex, 0, account);
+    await this.#persist();
+    return true;
+  }
+
   #isStoredAccount(account) {
     return Boolean(
       account &&
@@ -103,8 +132,17 @@ class AccountStore {
         getPlatform(account.platformId) &&
         typeof account.sessionPartition === 'string' &&
         account.sessionPartition === `persist:media-account-${account.id}` &&
-        VALID_STATUSES.has(account.status)
+        VALID_STATUSES.has(account.status) &&
+        (account.platformId !== 'custom' || this.#hasValidCustomUrl(account.customUrl))
     );
+  }
+
+  #hasValidCustomUrl(rawUrl) {
+    try {
+      return normalizeCustomUrl(rawUrl) === rawUrl;
+    } catch {
+      return false;
+    }
   }
 
   async #persist() {

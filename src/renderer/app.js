@@ -10,10 +10,11 @@ const STATUS = {
 };
 
 const state = {
+  currentPage: 'accounts',
   platforms: [],
   accounts: [],
-  search: '',
   activeAccountId: null,
+  openAccountMenuId: null,
   pendingAutoOpenAccountId: null,
   embedded: {
     accountId: null,
@@ -27,34 +28,41 @@ const state = {
 
 const elements = {
   accountList: document.querySelector('#account-list'),
-  accountSearch: document.querySelector('#account-search'),
+  addCustomPlatform: document.querySelector('#add-custom-platform'),
   addDialog: document.querySelector('#add-account-dialog'),
   addForm: document.querySelector('#add-account-form'),
-  browserAddress: document.querySelector('#browser-address'),
-  browserBack: document.querySelector('#browser-back'),
-  browserExternal: document.querySelector('#browser-external'),
-  browserForward: document.querySelector('#browser-forward'),
-  browserZoomIn: document.querySelector('#browser-zoom-in'),
-  browserZoomOut: document.querySelector('#browser-zoom-out'),
-  browserLoading: document.querySelector('#browser-loading'),
-  browserReload: document.querySelector('#browser-reload'),
-  browserTabs: document.querySelector('#browser-tabs'),
-  browserToolbar: document.querySelector('#browser-toolbar'),
   cancelAddAccount: document.querySelector('#cancel-add-account'),
   closeAddAccount: document.querySelector('#close-add-account'),
-  closeBrowserTab: document.querySelector('#close-browser-tab'),
-  countAll: document.querySelector('#count-all'),
+  customPlatformFields: document.querySelector('#custom-platform-fields'),
+  customPlatformUrl: document.querySelector('#custom-platform-url'),
   embeddedHost: document.querySelector('#embedded-browser-host'),
   platformOptions: document.querySelector('#platform-options'),
   refreshAccounts: document.querySelector('#refresh-accounts'),
+  sidebarToolbar: document.querySelector('#sidebar-toolbar'),
+  statusCheckDialog: document.querySelector('#status-check-dialog'),
+  statusCheckList: document.querySelector('#status-check-list'),
+  statusCheckSpinner: document.querySelector('#status-check-spinner'),
+  statusCheckSummary: document.querySelector('#status-check-summary'),
   submitAccount: document.querySelector('#submit-account'),
-  tabAccountName: document.querySelector('#tab-account-name'),
-  tabPlatformIcon: document.querySelector('#tab-platform-icon'),
   toastRegion: document.querySelector('#toast-region'),
-  toggleSidebar: document.querySelector('#toggle-sidebar'),
-  workbench: document.querySelector('.account-workbench'),
   workspaceEmpty: document.querySelector('#workspace-empty')
 };
+
+Object.assign(elements, {
+  appSectionTabs: [...document.querySelectorAll('.app-section-tab')],
+  appPages: [...document.querySelectorAll('[data-page-panel]')],
+  materialCount: document.querySelector('#material-count'),
+  materialFileList: document.querySelector('#material-file-list'),
+  publishAccountList: document.querySelector('#publish-account-list'),
+  publishMaterials: document.querySelector('#publish-materials'),
+  publishScheduleTime: document.querySelector('#publish-schedule-time'),
+  publishTitleCount: document.querySelector('#publish-title-count'),
+  publishTitleInput: document.querySelector('#publish-title-input'),
+  summaryAccounts: document.querySelector('#summary-accounts'),
+  summaryMaterials: document.querySelector('#summary-materials'),
+  summaryTiming: document.querySelector('#summary-timing'),
+  syncPublishAccounts: document.querySelector('#sync-publish-accounts')
+});
 
 function platformFor(platformId) {
   return state.platforms.find(({ id }) => id === platformId) || null;
@@ -65,8 +73,19 @@ function accountFor(accountId) {
 }
 
 function accountName(account) {
-  const platform = platformFor(account.platformId);
+  const platform = platformForAccount(account);
   return account.label || `${platform ? platform.name : '媒体'}账号`;
+}
+
+function platformForAccount(account) {
+  const platform = platformFor(account.platformId);
+  if (platform || account.platformId !== 'custom') return platform;
+  try {
+    const url = new URL(account.customUrl);
+    return { id: 'custom', name: url.hostname, iconText: '自', color: '#68707c' };
+  } catch {
+    return { id: 'custom', name: '自定义平台', iconText: '自', color: '#68707c' };
+  }
 }
 
 function showToast(message, type = 'info') {
@@ -88,8 +107,29 @@ function getHostBounds() {
 }
 
 function syncEmbeddedBounds() {
-  if (!state.activeAccountId) return;
+  if (!state.activeAccountId || state.currentPage !== 'accounts') return;
   void api.updateEmbeddedBounds(getHostBounds());
+}
+
+function setAppPage(page) {
+  if (!['accounts', 'publish'].includes(page)) return;
+  state.currentPage = page;
+  for (const tab of elements.appSectionTabs) {
+    const active = tab.dataset.page === page;
+    tab.classList.toggle('active', active);
+    if (active) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  }
+  for (const panel of elements.appPages) panel.hidden = panel.dataset.pagePanel !== page;
+  if (page === 'accounts') {
+    requestAnimationFrame(() => {
+      syncEmbeddedBounds();
+      void api.setEmbeddedVisible(Boolean(state.activeAccountId) && !elements.addDialog.open);
+    });
+  } else {
+    void api.setEmbeddedVisible(false);
+    renderPublishAccounts();
+  }
 }
 
 function showAddDialog() {
@@ -102,6 +142,7 @@ function showAddDialog() {
 function closeAddDialog() {
   if (elements.addDialog.open) elements.addDialog.close();
   elements.addForm.reset();
+  setCustomPlatformMode(false, true);
   elements.submitAccount.disabled = true;
   if (state.activeAccountId) {
     syncEmbeddedBounds();
@@ -111,35 +152,17 @@ function closeAddDialog() {
 
 function renderPlatformOptions() {
   elements.platformOptions.replaceChildren();
-  const supported = new Map(state.platforms.map((platform) => [platform.id, platform]));
-  const positions = [
-    { id: 'douyin' },
-    { name: '视频号', iconText: '视', color: '#2aae67' },
-    { id: 'kuaishou' },
-    { id: 'bilibili' },
-    { id: 'xiaohongshu' },
-    { name: '西瓜', iconText: '西', color: '#ff584d' },
-    { name: '头条号', iconText: '头', color: '#f34b4b' },
-    { name: '公众号', iconText: '微', color: '#20b46a' },
-    { name: '百家号', iconText: '百', color: '#3766ed' },
-    { name: '知乎', iconText: '知', color: '#1677ff' },
-    { name: '自定义平台', iconText: '＋', color: '#7d838c' }
-  ];
-
-  for (const position of positions) {
-    const platform = position.id ? supported.get(position.id) : position;
-    if (!platform) continue;
-    const isFuture = !position.id;
+  for (const platform of state.platforms) {
     const option = document.createElement('div');
-    option.className = `platform-option${isFuture ? ' future' : ''}`;
+    option.className = 'platform-option';
 
     const radio = document.createElement('input');
     radio.type = 'radio';
     radio.name = 'platformId';
-    radio.id = `platform-${platform.id || `future-${platform.name}`}`;
-    radio.value = platform.id || '';
-    radio.disabled = isFuture;
+    radio.id = `platform-${platform.id}`;
+    radio.value = platform.id;
     radio.addEventListener('change', () => {
+      setCustomPlatformMode(false, true);
       elements.submitAccount.disabled = false;
     });
 
@@ -152,70 +175,154 @@ function renderPlatformOptions() {
     logo.setAttribute('aria-hidden', 'true');
     const name = document.createElement('span');
     name.textContent = platform.name;
+    name.title = platform.name;
     label.append(logo, name);
-    if (isFuture) {
-      const badge = document.createElement('small');
-      badge.className = 'future-badge';
-      badge.textContent = '后续';
-      label.append(badge);
-      label.title = '后续阶段开放';
-    }
     option.append(radio, label);
     elements.platformOptions.append(option);
   }
 }
 
-function renderAccounts() {
-  elements.countAll.textContent = String(state.accounts.length);
-  const needle = state.search.toLocaleLowerCase('zh-CN');
-  const accounts = state.accounts.filter((account) => {
-    const platform = platformFor(account.platformId);
-    const searchable = `${accountName(account)} ${platform ? platform.name : ''}`.toLocaleLowerCase(
-      'zh-CN'
-    );
-    return !needle || searchable.includes(needle);
-  });
+function setCustomPlatformMode(enabled, clearUrl = false) {
+  elements.customPlatformFields.hidden = !enabled;
+  elements.customPlatformUrl.required = enabled;
+  elements.addCustomPlatform.setAttribute('aria-expanded', String(enabled));
+  elements.addCustomPlatform.classList.toggle('active', enabled);
+  if (clearUrl) elements.customPlatformUrl.value = '';
+  elements.customPlatformUrl.setCustomValidity('');
+  if (enabled) {
+    elements.platformOptions.querySelectorAll('input').forEach((input) => {
+      input.checked = false;
+    });
+  }
+}
 
+function validateCustomPlatformUrl() {
+  if (elements.customPlatformFields.hidden) return true;
+  const rawUrl = elements.customPlatformUrl.value.trim();
+  let message = '';
+  try {
+    const url = new URL(rawUrl);
+    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) {
+      message = '请输入完整有效的 HTTPS 网址';
+    }
+  } catch {
+    message = '请输入完整有效的 HTTPS 网址';
+  }
+  elements.customPlatformUrl.setCustomValidity(message);
+  elements.submitAccount.disabled = Boolean(message) || !rawUrl;
+  return !message && Boolean(rawUrl);
+}
+
+function renderAccounts() {
   elements.accountList.replaceChildren();
-  if (accounts.length === 0) {
-    elements.accountList.append(createAccountListEmpty(state.accounts.length > 0));
+  const visibleAccounts = state.accounts.filter(({ status }) => status !== 'pending');
+  const isEmpty = visibleAccounts.length === 0;
+  if (
+    state.openAccountMenuId &&
+    !visibleAccounts.some(({ id }) => id === state.openAccountMenuId)
+  ) {
+    state.openAccountMenuId = null;
+  }
+  elements.refreshAccounts.disabled = isEmpty;
+  if (isEmpty) {
     return;
   }
 
-  for (const account of accounts) elements.accountList.append(createAccountListItem(account));
-}
-
-function createAccountListEmpty(filtered) {
-  const empty = document.createElement('div');
-  empty.className = 'account-list-empty';
-  const icon = document.createElement('span');
-  icon.textContent = filtered ? '⌕' : '＋';
-  icon.setAttribute('aria-hidden', 'true');
-  const text = document.createElement('p');
-  text.textContent = filtered ? '没有符合条件的账号' : '默认分组还没有账号';
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = filtered ? 'secondary-button' : 'primary-button';
-  button.textContent = filtered ? '清空筛选' : '添加账号';
-  button.addEventListener('click', () => {
-    if (filtered) {
-      state.search = '';
-      elements.accountSearch.value = '';
-      renderAccounts();
-    } else {
-      showAddDialog();
-    }
+  visibleAccounts.forEach((account, index) => {
+    elements.accountList.append(createAccountListItem(account, index, visibleAccounts.length));
   });
-  empty.append(icon, text, button);
-  return empty;
 }
 
-function createAccountListItem(account) {
-  const platform = platformFor(account.platformId);
+function renderPublishAccounts(selectAll = false) {
+  const selectedIds = new Set(
+    [...elements.publishAccountList.querySelectorAll('input:checked')].map(({ value }) => value)
+  );
+  const connectedAccounts = state.accounts.filter(({ status }) => status === 'connected');
+  elements.publishAccountList.replaceChildren();
+  if (connectedAccounts.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'publish-account-empty';
+    empty.textContent = '暂无已登录账号，请先在账号管理中添加账号。';
+    elements.publishAccountList.append(empty);
+  } else {
+    for (const account of connectedAccounts) {
+      const platform = platformForAccount(account);
+      const label = document.createElement('label');
+      label.className = 'publish-account-option';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.name = 'publishAccountId';
+      checkbox.value = account.id;
+      checkbox.checked = selectAll || selectedIds.has(account.id);
+      checkbox.addEventListener('change', updatePublishSummary);
+      const icon = document.createElement('span');
+      icon.className = 'publish-account-icon';
+      icon.style.setProperty('--platform-color', platform ? platform.color : '#727984');
+      icon.textContent = platform ? platform.iconText : '?';
+      icon.setAttribute('aria-hidden', 'true');
+      const copy = document.createElement('span');
+      const name = document.createElement('strong');
+      name.textContent = accountName(account);
+      name.title = accountName(account);
+      const detail = document.createElement('small');
+      detail.textContent = platform ? platform.name : '未知平台';
+      copy.append(name, detail);
+      label.append(checkbox, icon, copy);
+      elements.publishAccountList.append(label);
+    }
+  }
+  elements.syncPublishAccounts.disabled = connectedAccounts.length === 0;
+  updatePublishSummary();
+}
+
+function renderSelectedMaterials() {
+  const files = [...elements.publishMaterials.files];
+  elements.materialCount.textContent = files.length ? `已选择 ${files.length} 个素材` : '未选择素材';
+  elements.materialFileList.hidden = files.length === 0;
+  elements.materialFileList.replaceChildren();
+  files.slice(0, 6).forEach((file) => {
+    const item = document.createElement('span');
+    item.textContent = file.name;
+    item.title = file.name;
+    elements.materialFileList.append(item);
+  });
+  if (files.length > 6) {
+    const more = document.createElement('span');
+    more.textContent = `另有 ${files.length - 6} 个素材`;
+    elements.materialFileList.append(more);
+  }
+  updatePublishSummary();
+}
+
+function updatePublishSummary() {
+  const materialTotal = elements.publishMaterials.files.length;
+  const accountTotal = elements.publishAccountList.querySelectorAll('input:checked').length;
+  const timing = document.querySelector('input[name="publishTiming"]:checked')?.value || 'now';
+  elements.summaryMaterials.textContent = `${materialTotal} 个`;
+  elements.summaryAccounts.textContent = `${accountTotal} 个`;
+  elements.summaryTiming.textContent = timing === 'schedule' ? '定时发布' : '立即发布';
+}
+
+function updatePublishTiming() {
+  const scheduled = document.querySelector('input[name="publishTiming"]:checked')?.value === 'schedule';
+  elements.publishScheduleTime.disabled = !scheduled;
+  elements.publishScheduleTime.required = scheduled;
+  if (scheduled && !elements.publishScheduleTime.value) {
+    const minimum = new Date(Date.now() + 5 * 60 * 1000);
+    minimum.setMinutes(minimum.getMinutes() - minimum.getTimezoneOffset());
+    elements.publishScheduleTime.min = minimum.toISOString().slice(0, 16);
+  }
+  updatePublishSummary();
+}
+
+function createAccountListItem(account, index, accountCount) {
+  const platform = platformForAccount(account);
   const status = STATUS[account.status] || STATUS.error;
   const item = document.createElement('article');
   item.className = `account-list-item status-${account.status}`;
+  item.dataset.accountId = account.id;
   item.classList.toggle('selected', account.id === state.activeAccountId);
+  item.classList.toggle('menu-open', account.id === state.openAccountMenuId);
 
   const select = document.createElement('button');
   select.type = 'button';
@@ -227,7 +334,19 @@ function createAccountListItem(account) {
   avatar.className = 'account-avatar';
   avatar.dataset.status = status.label;
   avatar.style.setProperty('--platform-color', platform ? platform.color : '#727984');
-  avatar.textContent = accountName(account).slice(0, 1);
+  if (isDisplayableAvatar(account.avatarDataUrl)) {
+    const avatarImage = document.createElement('img');
+    avatarImage.className = 'account-avatar-image';
+    avatarImage.src = account.avatarDataUrl;
+    avatarImage.alt = `${accountName(account)}的头像`;
+    avatarImage.addEventListener('error', () => {
+      const fallback = createAvatarFallback(account);
+      avatarImage.replaceWith(fallback);
+    }, { once: true });
+    avatar.append(avatarImage);
+  } else {
+    avatar.append(createAvatarFallback(account));
+  }
   const platformDot = document.createElement('i');
   platformDot.className = 'account-platform-dot';
   platformDot.style.setProperty('--platform-color', platform ? platform.color : '#727984');
@@ -239,20 +358,188 @@ function createAccountListItem(account) {
   copy.className = 'account-list-copy';
   const name = document.createElement('strong');
   name.textContent = accountName(account);
+  name.title = accountName(account);
   const detail = document.createElement('small');
   detail.textContent = `${platform ? platform.name : '未知平台'} · ${status.detail}`;
+  detail.title = detail.textContent;
   copy.append(name, detail);
   select.append(avatar, copy);
 
-  const more = document.createElement('button');
-  more.type = 'button';
-  more.className = 'account-more';
-  more.textContent = '⋮';
-  more.title = '删除账号';
-  more.setAttribute('aria-label', `删除${accountName(account)}`);
-  more.addEventListener('click', () => void removeAccount(account, more));
-  item.append(select, more);
+  const menuArea = document.createElement('div');
+  menuArea.className = 'account-menu-area';
+  menuArea.addEventListener('mouseleave', () => {
+    if (state.openAccountMenuId !== account.id) return;
+    state.openAccountMenuId = null;
+    renderAccounts();
+  });
+
+  const menuTrigger = document.createElement('button');
+  menuTrigger.type = 'button';
+  menuTrigger.className = 'account-menu-trigger';
+  menuTrigger.textContent = '⋮';
+  menuTrigger.title = '账号控制';
+  menuTrigger.setAttribute('aria-label', `打开${accountName(account)}的账号控制`);
+  menuTrigger.setAttribute('aria-haspopup', 'menu');
+  menuTrigger.setAttribute('aria-expanded', String(account.id === state.openAccountMenuId));
+  menuTrigger.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const isOpening = state.openAccountMenuId !== account.id;
+    state.openAccountMenuId = isOpening ? account.id : null;
+    renderAccounts();
+    requestAnimationFrame(() => {
+      const currentItem = [...elements.accountList.children].find(
+        (child) => child.dataset.accountId === account.id
+      );
+      const focusTarget = isOpening
+        ? currentItem?.querySelector('.account-menu-action:not(:disabled)')
+        : currentItem?.querySelector('.account-menu-trigger');
+      if (focusTarget) focusTarget.focus();
+    });
+  });
+
+  const menu = document.createElement('div');
+  menu.className = 'account-control-menu';
+  menu.classList.toggle('open-up', index > 1 && index >= accountCount - 2);
+  menu.hidden = account.id !== state.openAccountMenuId;
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', `${accountName(account)}的账号控制`);
+  menu.addEventListener('click', (event) => event.stopPropagation());
+  menu.append(
+    createOrderButton(account, 'top', '置顶', index === 0),
+    createOrderButton(account, 'up', '上移', index === 0),
+    createOrderButton(account, 'down', '下移', index === accountCount - 1)
+  );
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'account-menu-action remove';
+  remove.textContent = '删除';
+  remove.title = '删除账号';
+  remove.setAttribute('role', 'menuitem');
+  remove.setAttribute('aria-label', `删除${accountName(account)}`);
+  remove.addEventListener('click', () => void removeAccount(account, remove));
+  menu.append(remove);
+  menuArea.append(menuTrigger, menu);
+  item.append(select, menuArea);
   return item;
+}
+
+function isDisplayableAvatar(value) {
+  return Boolean(
+    typeof value === 'string' &&
+      value.length <= 750000 &&
+      /^data:image\/(?:gif|jpeg|png|webp);base64,[a-z0-9+/]+=*$/i.test(value)
+  );
+}
+
+function createAvatarFallback(account) {
+  const fallback = document.createElement('span');
+  fallback.className = 'account-avatar-fallback';
+  fallback.textContent = accountName(account).slice(0, 1);
+  fallback.setAttribute('aria-hidden', 'true');
+  return fallback;
+}
+
+function statusCheckResult(account, phase) {
+  if (phase === 'checking') return { label: '检测中', className: 'checking' };
+  if (phase === 'failed') return { label: '检测失败', className: 'error' };
+  if (account.platformId === 'shipinhao' || account.platformId === 'custom') {
+    return { label: '需人工确认', className: 'warning' };
+  }
+  if (account.errorMessage?.startsWith('后台检测失败：')) {
+    return { label: '检测失败', className: 'error' };
+  }
+  if (account.status === 'connected') return { label: '在线', className: 'connected' };
+  if (account.status === 'needs_login') return { label: '需登录', className: 'warning' };
+  return { label: '检测失败', className: 'error' };
+}
+
+function renderStatusCheckDialog(accounts, phase, summary = null) {
+  elements.statusCheckDialog.classList.toggle('complete', phase === 'complete');
+  elements.statusCheckDialog.classList.toggle('failed', phase === 'failed');
+  elements.statusCheckSpinner.textContent = phase === 'complete' ? '✓' : phase === 'failed' ? '!' : '↻';
+  elements.statusCheckList.replaceChildren();
+
+  if (phase === 'checking') {
+    elements.statusCheckSummary.textContent = `正在检测 ${accounts.length} 个账号的官方后台连接…`;
+  } else if (phase === 'failed') {
+    elements.statusCheckSummary.textContent = '检测过程出现异常，即将关闭';
+  } else {
+    const parts = [`在线 ${summary.connected} 个`, `需登录 ${summary.needsLogin} 个`];
+    if (summary.unverified) parts.push(`需人工确认 ${summary.unverified} 个`);
+    if (summary.errors) parts.push(`失败 ${summary.errors} 个`);
+    elements.statusCheckSummary.textContent = `${parts.join('，')}，即将关闭`;
+  }
+
+  for (const account of accounts) {
+    const platform = platformForAccount(account);
+    const result = statusCheckResult(account, phase);
+    const item = document.createElement('article');
+    item.className = 'status-check-item';
+    item.setAttribute('role', 'listitem');
+
+    const avatar = document.createElement('span');
+    avatar.className = 'status-check-avatar';
+    avatar.style.setProperty('--platform-color', platform ? platform.color : '#727984');
+    if (isDisplayableAvatar(account.avatarDataUrl)) {
+      const image = document.createElement('img');
+      image.className = 'account-avatar-image';
+      image.src = account.avatarDataUrl;
+      image.alt = `${accountName(account)}的头像`;
+      image.addEventListener('error', () => {
+        image.replaceWith(createAvatarFallback(account));
+      }, { once: true });
+      avatar.append(image);
+    } else {
+      avatar.append(createAvatarFallback(account));
+    }
+
+    const copy = document.createElement('span');
+    copy.className = 'status-check-copy';
+    const name = document.createElement('strong');
+    name.textContent = accountName(account);
+    name.title = accountName(account);
+    const platformName = document.createElement('small');
+    platformName.textContent = platform ? platform.name : '未知平台';
+    copy.append(name, platformName);
+
+    const resultNode = document.createElement('span');
+    resultNode.className = `status-check-result ${result.className}`;
+    resultNode.textContent = result.label;
+    item.append(avatar, copy, resultNode);
+    elements.statusCheckList.append(item);
+  }
+}
+
+function wait(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function createOrderButton(account, action, text, disabled) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'account-menu-action';
+  button.textContent = text;
+  button.title = `${text}账号`;
+  button.disabled = disabled;
+  button.setAttribute('role', 'menuitem');
+  button.setAttribute('aria-label', `${text}账号：${accountName(account)}`);
+  button.addEventListener('click', () => void reorderAccount(account, action, button));
+  return button;
+}
+
+async function reorderAccount(account, action, button) {
+  button.disabled = true;
+  try {
+    const changed = await api.reorderAccount(account.id, action);
+    if (changed) {
+      state.openAccountMenuId = null;
+      showToast('账号顺序已更新', 'success');
+    }
+  } catch (error) {
+    button.disabled = false;
+    showToast(error.message || '账号排序失败，请重试', 'error');
+  }
 }
 
 async function selectAccount(account) {
@@ -287,61 +574,47 @@ async function selectAccount(account) {
 function updateBrowserChrome() {
   const account = accountFor(state.activeAccountId);
   const active = Boolean(account);
-  elements.browserTabs.hidden = !active;
-  elements.browserToolbar.hidden = !active;
   elements.workspaceEmpty.hidden = active;
-  if (!active) return;
-
-  const platform = platformFor(account.platformId);
-  elements.tabAccountName.textContent = accountName(account);
-  elements.tabPlatformIcon.textContent = platform ? platform.iconText : '?';
-  elements.tabPlatformIcon.style.setProperty(
-    '--platform-color',
-    platform ? platform.color : '#727984'
-  );
-  elements.browserAddress.textContent = state.embedded.url || `${platform.name}创作中心`;
-  elements.browserLoading.classList.toggle('loading', Boolean(state.embedded.loading));
-  elements.browserBack.disabled = !state.embedded.canGoBack;
-  elements.browserForward.disabled = !state.embedded.canGoForward;
-}
-
-async function closeActiveTab() {
-  const accountId = state.activeAccountId;
-  if (!accountId) return;
-  await api.closeEmbeddedAccount(accountId);
-  state.activeAccountId = null;
-  state.embedded = {
-    accountId: null,
-    title: '',
-    url: '',
-    loading: false,
-    canGoBack: false,
-    canGoForward: false
-  };
-  renderAccounts();
-  updateBrowserChrome();
-}
-
-async function navigateBrowser(action) {
-  if (!state.activeAccountId) return;
-  state.embedded = await api.navigateEmbedded(action);
-  updateBrowserChrome();
 }
 
 async function refreshAccounts() {
-  const original = elements.refreshAccounts.textContent;
+  const accounts = state.accounts.filter(({ status }) => status !== 'pending');
+  const restoreEmbedded = Boolean(state.activeAccountId && state.currentPage === 'accounts');
   elements.refreshAccounts.disabled = true;
-  elements.refreshAccounts.textContent = '…';
+  elements.refreshAccounts.classList.add('checking');
+  elements.refreshAccounts.setAttribute('aria-label', '正在检测所有账号登录状态');
   try {
-    state.accounts = await api.listAccounts();
+    await api.setEmbeddedVisible(false);
+  } catch {
+    // The status dialog still works if the embedded view was already unavailable.
+  }
+  renderStatusCheckDialog(accounts, 'checking');
+  if (!elements.statusCheckDialog.open) elements.statusCheckDialog.showModal();
+  try {
+    const summary = await api.checkAllAccounts();
+    state.accounts = summary.accounts;
     renderAccounts();
-    if (state.activeAccountId) await navigateBrowser('reload');
-    showToast('账号列表已刷新', 'success');
+    renderPublishAccounts();
+    const checkedAccounts = state.accounts.filter(({ status }) => status !== 'pending');
+    renderStatusCheckDialog(checkedAccounts, 'complete', summary);
+    const parts = [`在线 ${summary.connected} 个`, `需登录 ${summary.needsLogin} 个`];
+    if (summary.unverified) parts.push(`需人工确认 ${summary.unverified} 个`);
+    if (summary.errors) parts.push(`检测失败 ${summary.errors} 个`);
+    const type = summary.needsLogin || summary.errors ? 'warning' : 'success';
+    showToast(`账号状态检测完成：${parts.join('，')}`, type);
+    await wait(1100);
   } catch (error) {
-    showToast(error.message || '刷新失败', 'error');
+    renderStatusCheckDialog(accounts, 'failed');
+    showToast(error.message || '账号状态检测失败', 'error');
+    await wait(1400);
   } finally {
-    elements.refreshAccounts.disabled = false;
-    elements.refreshAccounts.textContent = original;
+    if (elements.statusCheckDialog.open) elements.statusCheckDialog.close();
+    if (restoreEmbedded && state.currentPage === 'accounts' && !elements.addDialog.open) {
+      void api.setEmbeddedVisible(true);
+    }
+    elements.refreshAccounts.classList.remove('checking');
+    elements.refreshAccounts.setAttribute('aria-label', '检测所有账号登录状态');
+    elements.refreshAccounts.disabled = !state.accounts.some(({ status }) => status !== 'pending');
   }
 }
 
@@ -368,13 +641,22 @@ async function removeAccount(account, button) {
 async function submitAccount(event) {
   event.preventDefault();
   const formData = new FormData(elements.addForm);
-  const platformId = formData.get('platformId');
+  const customMode = !elements.customPlatformFields.hidden;
+  if (customMode && !validateCustomPlatformUrl()) {
+    elements.customPlatformUrl.reportValidity();
+    return;
+  }
+  const platformId = customMode ? 'custom' : formData.get('platformId');
   if (!platformId) return;
 
   elements.submitAccount.disabled = true;
   elements.submitAccount.textContent = '正在打开…';
   try {
-    const account = await api.createAccount({ platformId, label: '' });
+    const account = await api.createAccount({
+      platformId,
+      label: '',
+      customUrl: customMode ? elements.customPlatformUrl.value.trim() : ''
+    });
     state.pendingAutoOpenAccountId = account.id;
     closeAddDialog();
     showToast('已建立独立会话，请在平台官方页面完成登录', 'info');
@@ -387,6 +669,20 @@ async function submitAccount(event) {
 }
 
 function bindEvents() {
+  elements.appSectionTabs.forEach((tab) => {
+    tab.addEventListener('click', () => setAppPage(tab.dataset.page));
+  });
+  elements.publishMaterials.addEventListener('change', renderSelectedMaterials);
+  elements.publishTitleInput.addEventListener('input', () => {
+    elements.publishTitleCount.textContent = `${elements.publishTitleInput.value.length}/100`;
+  });
+  document.querySelectorAll('input[name="publishTiming"]').forEach((input) => {
+    input.addEventListener('change', updatePublishTiming);
+  });
+  elements.syncPublishAccounts.addEventListener('click', () => {
+    renderPublishAccounts(true);
+    showToast('已选择全部在线账号，发布信息将在后续接口接入后同步', 'success');
+  });
   document.querySelectorAll('#open-add-account, .empty-add-account').forEach((button) => {
     button.addEventListener('click', showAddDialog);
   });
@@ -400,24 +696,32 @@ function bindEvents() {
     if (event.target === elements.addDialog) closeAddDialog();
   });
   elements.addForm.addEventListener('submit', submitAccount);
-  elements.accountSearch.addEventListener('input', (event) => {
-    state.search = event.target.value.trim();
+  elements.addCustomPlatform.addEventListener('click', () => {
+    const enabled = elements.customPlatformFields.hidden;
+    setCustomPlatformMode(enabled);
+    elements.submitAccount.disabled = true;
+    if (enabled) elements.customPlatformUrl.focus();
+  });
+  elements.customPlatformUrl.addEventListener('input', validateCustomPlatformUrl);
+  elements.refreshAccounts.addEventListener('click', () => void refreshAccounts());
+  elements.statusCheckDialog.addEventListener('cancel', (event) => event.preventDefault());
+  document.addEventListener('click', (event) => {
+    if (!state.openAccountMenuId || event.target.closest('.account-menu-area')) return;
+    state.openAccountMenuId = null;
     renderAccounts();
   });
-  elements.refreshAccounts.addEventListener('click', () => void refreshAccounts());
-  elements.closeBrowserTab.addEventListener('click', () => void closeActiveTab());
-  elements.browserBack.addEventListener('click', () => void navigateBrowser('back'));
-  elements.browserForward.addEventListener('click', () => void navigateBrowser('forward'));
-  elements.browserZoomIn.addEventListener('click', () => void navigateBrowser('zoom-in'));
-  elements.browserZoomOut.addEventListener('click', () => void navigateBrowser('zoom-out'));
-  elements.browserReload.addEventListener('click', () => void navigateBrowser('reload'));
-  elements.browserExternal.addEventListener('click', () => void navigateBrowser('external'));
-  elements.toggleSidebar.addEventListener('click', () => {
-    const collapsed = elements.workbench.classList.toggle('sidebar-collapsed');
-    elements.toggleSidebar.textContent = collapsed ? '›' : '‹';
-    elements.toggleSidebar.setAttribute('aria-expanded', String(!collapsed));
-    elements.toggleSidebar.setAttribute('aria-label', collapsed ? '展开账号侧栏' : '收起账号侧栏');
-    setTimeout(syncEmbeddedBounds, 170);
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !state.openAccountMenuId) return;
+    const accountId = state.openAccountMenuId;
+    state.openAccountMenuId = null;
+    renderAccounts();
+    requestAnimationFrame(() => {
+      const currentItem = [...elements.accountList.children].find(
+        (child) => child.dataset.accountId === accountId
+      );
+      const trigger = currentItem?.querySelector('.account-menu-trigger');
+      if (trigger) trigger.focus();
+    });
   });
 
   const resizeObserver = new ResizeObserver(syncEmbeddedBounds);
@@ -433,6 +737,7 @@ async function init() {
     state.accounts = accounts;
     renderPlatformOptions();
     renderAccounts();
+    renderPublishAccounts();
     updateBrowserChrome();
     await api.setEmbeddedVisible(false);
   } catch (error) {
@@ -447,8 +752,10 @@ async function init() {
       updateBrowserChrome();
     }
     renderAccounts();
+    renderPublishAccounts();
 
     const pending = accountFor(state.pendingAutoOpenAccountId);
+    if (state.pendingAutoOpenAccountId && !pending) state.pendingAutoOpenAccountId = null;
     if (pending && pending.status === 'connected') {
       state.pendingAutoOpenAccountId = null;
       void selectAccount(pending);

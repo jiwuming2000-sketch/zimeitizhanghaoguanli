@@ -1,29 +1,42 @@
 @echo off
-chcp 65001 >nul
+setlocal EnableExtensions
 cd /d "%~dp0"
+if errorlevel 1 goto path_error
 
-where npm >nul 2>nul
-if errorlevel 1 (
-  echo 未检测到 Node.js / npm，请先安装 Node.js 20 或更高版本。
-  echo 下载地址：https://nodejs.org/
-  pause
-  exit /b 1
-)
+if exist "node_modules\electron\dist\electron.exe" goto launch
 
-if not exist "node_modules\electron\dist\electron.exe" (
-  echo 首次运行，正在安装软件依赖，请稍候...
-  call npm install
-  if errorlevel 1 (
-    echo 依赖安装失败，请检查网络后重试。
-    pause
-    exit /b 1
-  )
-)
+where npm.cmd >nul 2>nul
+if errorlevel 1 goto npm_missing
 
-echo 正在启动自媒体账号管家...
-call npm start
-if errorlevel 1 (
-  echo 软件启动失败，请保留本窗口中的错误信息。
-  pause
-  exit /b 1
-)
+echo Installing required files. Please wait...
+call npm.cmd install --no-audit --no-fund
+if errorlevel 1 goto install_error
+if not exist "node_modules\electron\dist\electron.exe" goto install_error
+
+:launch
+echo Starting Media Account Manager...
+"node_modules\electron\dist\electron.exe" . %*
+set "app_exit_code=%errorlevel%"
+if not "%app_exit_code%"=="0" goto launch_error
+exit /b 0
+
+:path_error
+echo ERROR: Cannot open the software folder.
+goto failed
+
+:npm_missing
+echo ERROR: Node.js and npm are required for the first run.
+echo Install Node.js 20 or later from https://nodejs.org/
+goto failed
+
+:install_error
+echo ERROR: Dependency installation failed. Check the network and try again.
+goto failed
+
+:launch_error
+echo ERROR: The software exited with code %app_exit_code%.
+
+:failed
+echo Keep this window open and send the error text when asking for help.
+pause
+exit /b 1

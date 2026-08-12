@@ -57,23 +57,29 @@ function registerIpcHandlers() {
   ipcMain.handle('accounts:create', async (_event, input) => {
     const account = await store.create({
       platformId: input && input.platformId,
-      label: input && input.label
+      label: input && input.label,
+      customUrl: input && input.customUrl
     });
     broadcastAccounts();
     try {
       await sessionManager.open(account.id);
     } catch (error) {
-      await store.update(account.id, { status: 'error', errorMessage: error.message });
-      broadcastAccounts();
+      await sessionManager.remove(account.id);
       throw error;
     }
     return store.get(account.id);
   });
   ipcMain.handle('accounts:open', (_event, accountId) => sessionManager.open(accountId));
   ipcMain.handle('accounts:check', (_event, accountId) => sessionManager.check(accountId));
+  ipcMain.handle('accounts:check-all', () => sessionManager.checkAll());
   ipcMain.handle('accounts:remove', async (_event, accountId) => {
     embeddedViewManager.close(accountId);
     return sessionManager.remove(accountId);
+  });
+  ipcMain.handle('accounts:reorder', async (_event, accountId, action) => {
+    const changed = await store.reorder(accountId, action);
+    if (changed) broadcastAccounts();
+    return changed;
   });
   ipcMain.handle('embedded:show', (_event, accountId, bounds) =>
     embeddedViewManager.show(accountId, bounds)
@@ -96,6 +102,7 @@ app.whenReady().then(async () => {
     onAccountsChanged: broadcastAccounts,
     onNotice: (notice) => sendToRenderer('app:notice', notice)
   });
+  await sessionManager.discardPendingAccounts();
   embeddedViewManager = new EmbeddedViewManager({
     store,
     getMainWindow: () => mainWindow,
