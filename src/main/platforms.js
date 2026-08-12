@@ -13,6 +13,11 @@ const PLATFORM_DEFINITIONS = Object.freeze({
     allowedHostSuffixes: ['douyin.com', 'bytedance.com', 'snssdk.com'],
     successPaths: [/^\/creator-micro\/(home|content|data|manage)/i],
     loginPaths: [/\/login/i, /\/passport/i],
+    profileSelectors: {
+      nickname: ['[class*="user-name"]', '[class*="userName"]', '[class*="nickname"]'],
+      avatar: ['[class*="avatar"] img', 'img[class*="avatar"]']
+    },
+    profileImageHostSuffixes: ['douyin.com', 'douyinpic.com', 'byteimg.com'],
     authCookieNames: [
       'sessionid',
       'sessionid_ss',
@@ -36,6 +41,11 @@ const PLATFORM_DEFINITIONS = Object.freeze({
     allowedHostSuffixes: ['xiaohongshu.com', 'xhscdn.com'],
     successPaths: [/^\/new\/(home|note-manager|publish)/i],
     loginPaths: [/\/login/i],
+    profileSelectors: {
+      nickname: ['[class*="user-name"]', '[class*="userName"]', '[class*="nickname"]'],
+      avatar: ['[class*="avatar"] img', 'img[class*="avatar"]']
+    },
+    profileImageHostSuffixes: ['xiaohongshu.com', 'xhscdn.com'],
     authCookieNames: [
       'web_session',
       'websectiga',
@@ -55,6 +65,11 @@ const PLATFORM_DEFINITIONS = Object.freeze({
     allowedHostSuffixes: ['bilibili.com', 'biligame.com'],
     successPaths: [/^\/platform\/(home|upload|manage)/i],
     loginPaths: [/\/login/i, /\/passport/i],
+    profileSelectors: {
+      nickname: ['.user-name', '.nickname', '[class*="userName"]', '[class*="user-name"]'],
+      avatar: ['.avatar img', '[class*="avatar"] img', 'img[class*="avatar"]']
+    },
+    profileImageHostSuffixes: ['bilibili.com', 'hdslb.com'],
     authCookieNames: ['SESSDATA', 'DedeUserID', 'bili_jct']
   },
   kuaishou: {
@@ -69,11 +84,46 @@ const PLATFORM_DEFINITIONS = Object.freeze({
     allowedHostSuffixes: ['kuaishou.com', 'gifshow.com'],
     successPaths: [/^\/(article|dashboard|data|manage)/i],
     loginPaths: [/\/login/i, /\/passport/i],
+    profileSelectors: {
+      nickname: ['[class*="user-name"]', '[class*="userName"]', '[class*="nickname"]'],
+      avatar: ['[class*="avatar"] img', 'img[class*="avatar"]']
+    },
+    profileImageHostSuffixes: ['kuaishou.com', 'gifshow.com', 'kwimgs.com'],
     authCookieNames: ['kuaishou.server.web_st', 'kuaishou.server.web_ph', 'userId']
+  },
+  shipinhao: {
+    id: 'shipinhao',
+    name: '视频号',
+    iconText: '视',
+    color: '#07c160',
+    loginUrl: 'https://channels.weixin.qq.com/platform',
+    homeUrl: 'https://channels.weixin.qq.com/platform',
+    authenticationHosts: ['channels.weixin.qq.com'],
+    manualAuthentication: true,
+    successPathRequiresCookie: true,
+    allowedHostSuffixes: ['weixin.qq.com', 'qq.com'],
+    successPaths: [],
+    loginPaths: [],
+    profileSelectors: {
+      nickname: ['[class*="nickname"]', '[class*="user-name"]', '[class*="userName"]'],
+      avatar: ['[class*="avatar"] img', 'img[class*="avatar"]']
+    },
+    profileImageHostSuffixes: ['weixin.qq.com', 'qlogo.cn'],
+    authCookieNames: []
   }
 });
 
+const CUSTOM_PLATFORM_DEFINITION = Object.freeze({
+  id: 'custom',
+  name: '自定义平台',
+  iconText: '自',
+  color: '#68707c',
+  manualAuthentication: true,
+  loginPaths: []
+});
+
 function getPlatform(platformId) {
+  if (platformId === 'custom') return CUSTOM_PLATFORM_DEFINITION;
   return PLATFORM_DEFINITIONS[platformId] || null;
 }
 
@@ -84,6 +134,54 @@ function listPlatforms() {
     iconText,
     color
   }));
+}
+
+function normalizeCustomUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || rawUrl.trim().length === 0) {
+    throw new Error('请输入自定义平台网址');
+  }
+  if (rawUrl.trim().length > 2048) throw new Error('自定义平台网址过长');
+
+  let url;
+  try {
+    url = new URL(rawUrl.trim());
+  } catch {
+    throw new Error('请输入完整有效的网址');
+  }
+  if (url.protocol !== 'https:') throw new Error('自定义平台仅支持 HTTPS 网址');
+  if (!url.hostname || url.username || url.password) throw new Error('自定义平台网址无效');
+  url.hash = '';
+  return url.href;
+}
+
+function getAccountPlatform(account) {
+  if (!account || typeof account !== 'object') return null;
+  const platform = getPlatform(account.platformId);
+  if (!platform || account.platformId !== 'custom') return platform;
+
+  try {
+    const customUrl = normalizeCustomUrl(account.customUrl);
+    const url = new URL(customUrl);
+    return {
+      ...platform,
+      name: url.hostname,
+      loginUrl: customUrl,
+      homeUrl: customUrl
+    };
+  } catch {
+    return null;
+  }
+}
+
+function isAllowedAccountUrl(account, rawUrl) {
+  if (!account || typeof account !== 'object') return false;
+  if (account.platformId !== 'custom') return isAllowedPlatformUrl(account.platformId, rawUrl);
+  try {
+    const url = new URL(rawUrl);
+    return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
 }
 
 function isAllowedPlatformUrl(platformId, rawUrl) {
@@ -117,10 +215,7 @@ function detectAuthenticated(platformId, rawUrl, cookies = []) {
   if (platform.loginPaths.some((pattern) => pattern.test(url.pathname))) return false;
 
   const hasSuccessPath = platform.successPaths.some((pattern) => pattern.test(url.pathname));
-  const authNames = new Set(platform.authCookieNames.map((name) => name.toLowerCase()));
-  const hasAuthCookie = cookies.some(
-    (cookie) => cookie && typeof cookie.name === 'string' && authNames.has(cookie.name.toLowerCase())
-  );
+  const hasAuthCookie = hasAuthenticationCookie(platformId, cookies);
 
   // The non-root creator paths are post-login destinations for these adapters.
   // Ambiguous roots (and Kuaishou's public /profile page) additionally require a
@@ -132,9 +227,24 @@ function detectAuthenticated(platformId, rawUrl, cookies = []) {
   return trustedSuccessPath || (hasAuthCookie && (isCreatorRoot || isKuaishouProfile));
 }
 
+function hasAuthenticationCookie(platformId, cookies = []) {
+  const platform = getPlatform(platformId);
+  if (!platform || !Array.isArray(platform.authCookieNames) || platform.authCookieNames.length === 0) {
+    return false;
+  }
+  const authNames = new Set(platform.authCookieNames.map((name) => name.toLowerCase()));
+  return cookies.some(
+    (cookie) => cookie && typeof cookie.name === 'string' && authNames.has(cookie.name.toLowerCase())
+  );
+}
+
 module.exports = {
   detectAuthenticated,
+  getAccountPlatform,
   getPlatform,
+  hasAuthenticationCookie,
+  isAllowedAccountUrl,
   isAllowedPlatformUrl,
-  listPlatforms
+  listPlatforms,
+  normalizeCustomUrl
 };

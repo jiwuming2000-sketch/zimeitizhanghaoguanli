@@ -4,21 +4,49 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   detectAuthenticated,
+  getAccountPlatform,
   getPlatform,
+  hasAuthenticationCookie,
+  isAllowedAccountUrl,
   isAllowedPlatformUrl,
-  listPlatforms
+  listPlatforms,
+  normalizeCustomUrl
 } = require('../src/main/platforms');
 
-test('only the four requested platforms are exposed', () => {
+test('the five requested platforms are exposed in display order', () => {
   assert.deepEqual(
     listPlatforms().map(({ id }) => id),
-    ['douyin', 'xiaohongshu', 'bilibili', 'kuaishou']
+    ['douyin', 'xiaohongshu', 'bilibili', 'kuaishou', 'shipinhao']
   );
 });
 
 test('platform lookup rejects unknown ids', () => {
   assert.equal(getPlatform('douyin').name, '抖音');
+  assert.equal(getPlatform('shipinhao').name, '视频号');
   assert.equal(getPlatform('unknown'), null);
+});
+
+test('WeChat Channels uses its official HTTPS creator entry', () => {
+  assert.equal(
+    isAllowedPlatformUrl('shipinhao', 'https://channels.weixin.qq.com/platform'),
+    true
+  );
+  assert.equal(
+    isAllowedPlatformUrl('shipinhao', 'https://channels.weixin.qq.com.evil.example/platform'),
+    false
+  );
+});
+
+test('custom platform accepts only normalized HTTPS URLs', () => {
+  assert.equal(normalizeCustomUrl(' https://example.com/login#step '), 'https://example.com/login');
+  assert.throws(() => normalizeCustomUrl('http://example.com/login'), /仅支持 HTTPS/);
+  assert.throws(() => normalizeCustomUrl('https://user:secret@example.com/'), /网址无效/);
+  assert.throws(() => normalizeCustomUrl('not-a-url'), /完整有效/);
+
+  const account = { platformId: 'custom', customUrl: 'https://example.com/login' };
+  assert.equal(getAccountPlatform(account).name, 'example.com');
+  assert.equal(isAllowedAccountUrl(account, 'https://accounts.example.net/callback'), true);
+  assert.equal(isAllowedAccountUrl(account, 'http://example.com/'), false);
 });
 
 test('official domains and subdomains are allowed without suffix confusion', () => {
@@ -50,6 +78,13 @@ test('known auth cookie plus creator path is treated as logged in', () => {
     ]),
     true
   );
+});
+
+test('background session checks recognize only known authentication cookie names', () => {
+  assert.equal(hasAuthenticationCookie('bilibili', [{ name: 'SESSDATA' }]), true);
+  assert.equal(hasAuthenticationCookie('bilibili', [{ name: 'unrelated' }]), false);
+  assert.equal(hasAuthenticationCookie('shipinhao', [{ name: 'session' }]), false);
+  assert.equal(hasAuthenticationCookie('unknown', [{ name: 'SESSDATA' }]), false);
 });
 
 test('Bilibili creator entry requires its authentication cookie', () => {
